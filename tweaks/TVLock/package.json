@@ -1,0 +1,21 @@
+{
+  "id": "com.wrp1002.tvlock",
+  "name": "TVLock",
+  "version": "1.2.3-jinsb",
+  "author": "Wes (wrp1002), ported to jinsb",
+  "section": "Lock Screen",
+  "description": "Old-TV turn-off animation when you lock the device.",
+  "prefs": [
+    { "key": "glow", "title": "Glow", "kind": "switch", "default": true },
+    { "key": "smooth", "title": "Smooth (ease in/out)", "kind": "switch", "default": false },
+    { "key": "lpm", "title": "Off in Low Power Mode", "kind": "switch", "default": false },
+    { "key": "autolock", "title": "Also on auto-lock", "kind": "switch", "default": false },
+    { "key": "line", "title": "Line thickness", "kind": "slider", "default": 4, "min": 1, "max": 40, "step": 1 },
+    { "key": "dot", "title": "Dot size", "kind": "slider", "default": 3, "min": 1, "max": 40, "step": 1 },
+    { "key": "anim1", "title": "Collapse to line (s)", "kind": "slider", "default": 0.15, "min": 0, "max": 1, "step": 0.05 },
+    { "key": "pause1", "title": "Pause at line (s)", "kind": "slider", "default": 0.05, "min": 0, "max": 0.5, "step": 0.05 },
+    { "key": "anim2", "title": "Line to dot (s)", "kind": "slider", "default": 0.15, "min": 0, "max": 1, "step": 0.05 },
+    { "key": "anim3", "title": "Fade the dot (s)", "kind": "slider", "default": 0.40, "min": 0, "max": 1, "step": 0.05 },
+    { "kind": "note", "title": "Original tweak by Wes (wrp1002). Landscape is not handled; the animation plays in the current portrait frame." }
+  ]
+}

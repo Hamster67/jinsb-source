@@ -1,0 +1,18 @@
+{
+ "name": "TVLock",
+ "description": "Old-TV turn-off animation when you lock the device.",
+ "packages": [
+  {
+   "id": "com.wrp1002.tvlock",
+   "name": "TVLock",
+   "version": "1.2.3-jinsb",
+   "author": "Wes (wrp1002), ported to jinsb",
+   "description": "Old-TV turn-off animation when you lock the device.",
+   "section": "Lock Screen",
+   "file": "packages/com.wrp1002.tvlock-1.2.3-jinsb.json",
+   "sha256": "b837452a135eece7fc2b8cd8479ea1fe1b86211e7f30e2107e8a4e9d83bccf84",
+   "icon": "icons/com.wrp1002.tvlock.png"
+  }
+ ],
+ "icon": "icon.png"
+}

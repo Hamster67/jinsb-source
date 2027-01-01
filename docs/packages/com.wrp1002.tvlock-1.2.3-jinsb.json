@@ -1,0 +1,93 @@
+{
+ "id": "com.wrp1002.tvlock",
+ "name": "TVLock",
+ "version": "1.2.3-jinsb",
+ "author": "Wes (wrp1002), ported to jinsb",
+ "description": "Old-TV turn-off animation when you lock the device.",
+ "section": "Lock Screen",
+ "prefs": [
+  {
+   "key": "glow",
+   "title": "Glow",
+   "kind": "switch",
+   "default": true
+  },
+  {
+   "key": "smooth",
+   "title": "Smooth (ease in/out)",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "lpm",
+   "title": "Off in Low Power Mode",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "autolock",
+   "title": "Also on auto-lock",
+   "kind": "switch",
+   "default": false
+  },
+  {
+   "key": "line",
+   "title": "Line thickness",
+   "kind": "slider",
+   "default": 4,
+   "min": 1,
+   "max": 40,
+   "step": 1
+  },
+  {
+   "key": "dot",
+   "title": "Dot size",
+   "kind": "slider",
+   "default": 3,
+   "min": 1,
+   "max": 40,
+   "step": 1
+  },
+  {
+   "key": "anim1",
+   "title": "Collapse to line (s)",
+   "kind": "slider",
+   "default": 0.15,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "pause1",
+   "title": "Pause at line (s)",
+   "kind": "slider",
+   "default": 0.05,
+   "min": 0,
+   "max": 0.5,
+   "step": 0.05
+  },
+  {
+   "key": "anim2",
+   "title": "Line to dot (s)",
+   "kind": "slider",
+   "default": 0.15,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "key": "anim3",
+   "title": "Fade the dot (s)",
+   "kind": "slider",
+   "default": 0.4,
+   "min": 0,
+   "max": 1,
+   "step": 0.05
+  },
+  {
+   "kind": "note",
+   "title": "Original tweak by Wes (wrp1002). Landscape is not handled; the animation plays in the current portrait frame."
+  }
+ ],
+ "script": "// TVLock for jinsb - an old-TV turn-off animation when the device is locked.\n//\n// Port of TVLock (Wes / wrp1002), a Logos/SpringBoard tweak, to jinsb's JavaScript engine.\n//\n// Why it is not a line-for-line port (jinsb engine limits, see source_template/README.md and resident.js):\n//   * A script cannot hand a block to SpringBoard, so the original's block-based UIView animations and its\n//     dispatch_after(%orig) are replaced by the old begin/commit UIView animation API plus jinsb's after() timers.\n//   * A script cannot call an arbitrary C function, so the original's _UICreateScreenUIImage() screenshot is\n//     replaced by UIView's snapshotViewAfterScreenUpdates:.\n//   * orig() must be called while the hook is still on the stack; it cannot be deferred. So instead of delaying\n//     the real sleep, the hook swallows the lock, plays the animation on timers, and at the end re-sends the\n//     very same lock call with a \"let it through this time\" flag, which makes the device actually sleep.\n//\n// The animation is OS-agnostic. The one OS-specific part is which SpringBoard method a lock press calls; this uses\n// the iOS 16+ name that the original used (SBSleepWakeHardwareButtonInteraction / _performSleep). The start-up log\n// says whether that hook took. To check names on a device: launch jinsb with `inject cmd`, then in Documents/rl_cmd.txt\n//   js cls(\"SBSleepWakeHardwareButtonInteraction\")._shortMethodDescription()\n\nlog(\"TVLock: starting on iOS\", device.system, \"(\", device.model, \")\");\n\n// ---- the lock events we try to hook ----\n// [class, selector, has-an-object-argument, pref-that-gates-it]\nconst LOCK_EVENTS = [\n  { cls: \"SBSleepWakeHardwareButtonInteraction\", sel: \"_performSleep\",     arg: false, gate: null       }, // lock button\n  { cls: \"SBIdleTimerPolicyAggregator\",          sel: \"idleTimerDidExpire:\", arg: true,  gate: \"autolock\" }, // auto-lock\n];\n\n// ---- runtime state ----\nlet win = null, glowView = null, clipView = null, overlay = null, snap = null;\nlet animating = false;\nconst passthrough = {};          // per-selector \"let the next call through untouched\"\n\n// ---- small helpers ----\nconst UIScreen = cls(\"UIScreen\");\nfunction screenSize() {\n  const b = UIScreen ? UIScreen.mainScreen().bounds() : [0, 0, device.width, device.height];\n  return [b[2], b[3]];            // [width, height] in points\n}\nfunction anyWindow() {            // an existing UIWindow, for its windowScene and for the snapshot\n  const app = cls(\"UIApplication\").sharedApplication();\n  let w = null;\n  try { w = app.keyWindow(); } catch (e) {}\n  if (w && w.p !== undefined) return w;\n  try {\n    const ws = app.windows(), n = Number(ws.count());\n    if (n > 0) return ws.objectAtIndex_(n - 1);\n  } catch (e) {}\n  return null;\n}\nfunction num(key, fallback) { const v = pref(key); const n = Number(v); return Number.isFinite(n) ? n : fallback; }\n\n// ---- build the overlay window once ----\nfunction ensureWindow() {\n  if (win) return true;\n  const [W, H] = screenSize();\n  const full = [0, 0, W, H];\n\n  const UIWindow = cls(\"UIWindow\"), UIView = cls(\"UIView\"), UIColor = cls(\"UIColor\");\n  if (!UIWindow || !UIView || !UIColor) { log(\"TVLock: UIKit classes missing\"); return false; }\n\n  win = UIWindow.alloc().initWithFrame_(full);\n  win.setWindowLevel_(100000000);              // well above everything\n  win.setHidden_(true);\n  win.setUserInteractionEnabled_(false);\n  win.setBackgroundColor_(UIColor.blackColor());\n  try { win.setAlpha_(1.0); } catch (e) {}\n  try { win._setSecure_(true); } catch (e) {}  // keep it out of captures, if the method exists\n  try { const base = anyWindow(); if (base) win.setWindowScene_(base.windowScene()); } catch (e) {}\n\n  glowView = UIView.alloc().initWithFrame_(full);\n  glowView.setBackgroundColor_(UIColor.clearColor());\n  glowView.setAutoresizingMask_(18);           // flexible width + height\n  try {\n    const layer = glowView.layer();\n    layer.setShadowColor_(UIColor.whiteColor().CGColor());\n    layer.setShadowOffset_([0, 0]);\n    layer.setShouldRasterize_(true);\n    layer.setRasterizationScale_(device.scale || 1);\n  } catch (e) {}\n  win.addSubview_(glowView);\n\n  clipView = UIView.alloc().initWithFrame_(full);\n  clipView.setBackgroundColor_(UIColor.blackColor());\n  clipView.setAutoresizingMask_(18);\n  try { clipView.layer().setMasksToBounds_(true); } catch (e) {}\n  glowView.addSubview_(clipView);\n\n  overlay = UIView.alloc().initWithFrame_(full);\n  overlay.setBackgroundColor_(UIColor.whiteColor());\n  overlay.setAutoresizingMask_(18);\n  overlay.setAlpha_(0.0);\n  clipView.addSubview_(overlay);               // stays on top; the snapshot goes in below it\n\n  return true;\n}\n\nfunction resetViews(W, H) {\n  glowView.setFrame_([0, 0, W, H]);            // children follow via autoresizing\n  try { clipView.layer().setCornerRadius_(0); } catch (e) {}\n  overlay.setAlpha_(0.0);\n  overlay.setBackgroundColor_(cls(\"UIColor\").whiteColor());\n}\n\nfunction beginAnim(duration, smooth) {\n  const UIView = cls(\"UIView\");\n  UIView.beginAnimations_context_(null, null);\n  UIView.setAnimationDuration_(duration);\n  UIView.setAnimationCurve_(smooth ? 2 : 0);   // 2 = EaseInOut, 0 = Linear\n}\nfunction commit() { cls(\"UIView\").commitAnimations(); }\n\n// ---- the animation ----\nfunction playAnimation() {\n  const [W, H] = screenSize();\n  const glow   = !!pref(\"glow\");\n  const smooth = !!pref(\"smooth\");\n  const line   = Math.max(1, num(\"line\", 4));\n  const dot    = Math.max(1, num(\"dot\", 3));\n  const t1 = num(\"anim1\", 0.15), tp = num(\"pause1\", 0.05), t2 = num(\"anim2\", 0.15), t3 = num(\"anim3\", 0.40);\n\n  // fresh snapshot of what is on screen right now\n  if (snap) { try { snap.removeFromSuperview(); } catch (e) {} snap = null; }\n  const base = anyWindow();\n  if (base) {\n    try {\n      const s = base.snapshotViewAfterScreenUpdates_(false);\n      if (s && s.p !== undefined) {\n        s.setFrame_([0, 0, W, H]);\n        s.setAutoresizingMask_(18);\n        clipView.insertSubview_belowSubview_(s, overlay);\n        snap = s;\n      }\n    } catch (e) { log(\"TVLock: snapshot failed:\", String(e)); }\n  }\n\n  try {\n    const layer = glowView.layer();\n    layer.setShadowOpacity_(glow ? 1.0 : 0.0);\n    layer.setShadowRadius_(glow ? 30.0 : 0.0);\n  } catch (e) {}\n\n  resetViews(W, H);\n  win.setHidden_(false);\n\n  // stage 1: squash to a bright horizontal line\n  beginAnim(t1, smooth);\n  glowView.setFrame_([0, H / 2 - line / 2, W, line]);\n  overlay.setAlpha_(1.0);\n  commit();\n\n  // stage 2: the line collapses to a dot\n  after(t1 + tp, () => {\n    try {\n      beginAnim(t2, smooth);\n      glowView.setFrame_([W / 2 - dot / 2, H / 2 - dot / 2, dot, dot]);\n      commit();\n      try { clipView.layer().setCornerRadius_(dot / 2); } catch (e) {}\n    } catch (e) { log(\"TVLock: stage2:\", String(e)); }\n  });\n\n  // stage 3: the dot goes dark\n  after(t1 + tp + t2, () => {\n    try {\n      beginAnim(t3, smooth);\n      overlay.setBackgroundColor_(cls(\"UIColor\").blackColor());\n      commit();\n    } catch (e) { log(\"TVLock: stage3:\", String(e)); }\n  });\n\n  return t1 + tp + t2 + t3;      // total duration\n}\n\nfunction cleanup() {\n  try { win.setHidden_(true); } catch (e) {}\n  try { if (snap) { snap.removeFromSuperview(); snap = null; } } catch (e) {}\n  const [W, H] = screenSize();\n  try { resetViews(W, H); } catch (e) {}\n}\n\n// ---- hook handler ----\nfunction onLock(ev, self, orig, extra) {\n  // re-entry: this is us asking for the real sleep\n  if (passthrough[ev.sel]) { passthrough[ev.sel] = false; orig(); return; }\n\n  // gated off, or already running, or LPM: let iOS do its normal thing\n  const gatedOff = ev.gate && !pref(ev.gate);\n  const lpmOff = pref(\"lpm\") && (() => { try { return cls(\"NSProcessInfo\").processInfo().isLowPowerModeEnabled(); } catch (e) { return false; } })();\n  if (gatedOff || lpmOff || animating) { orig(); return; }\n\n  // set up and start the animation; if anything goes wrong, fall back to a normal lock\n  try {\n    if (!ensureWindow()) { orig(); return; }\n    animating = true;\n    const total = playAnimation();\n\n    // when the animation is done, actually perform the lock, then tidy up\n    let fired = false;\n    const finish = () => {\n      if (fired) return; fired = true;\n      cleanup();\n      animating = false;\n      try {\n        passthrough[ev.sel] = true;\n        if (ev.arg) self.call(ev.sel, extra); else self.call(ev.sel);\n      } catch (e) { log(\"TVLock: re-lock failed:\", String(e)); passthrough[ev.sel] = false; }\n    };\n    after(total, finish);\n    after(total + 2.0, finish);   // safety: never leave the device awake\n  } catch (e) {\n    log(\"TVLock: animation setup failed, locking normally:\", String(e));\n    animating = false;\n    orig();\n  }\n}\n\n// ---- install ----\nlet installed = 0;\nfor (const ev of LOCK_EVENTS) {\n  if (!cls(ev.cls)) { log(\"TVLock:\", ev.cls, \"not found on this version - skipping\", ev.sel); continue; }\n  const ok = ev.arg\n    ? hook(ev.cls, ev.sel, (self, orig, a) => onLock(ev, self, orig, a))\n    : hook(ev.cls, ev.sel, (self, orig) => onLock(ev, self, orig));\n  if (ok) { installed++; log(\"TVLock: hooked\", ev.cls, ev.sel); }\n}\nif (!installed) log(\"TVLock: no lock event could be hooked on this iOS - the animation will not trigger. Use `inject cmd` to find the right method (see the comment at the top of tweak.js).\");\n\nonSwitch(on => { if (!on) { animating = false; cleanup(); } });\nonPrefs(() => log(\"TVLock: settings changed\"));\n"
+}
