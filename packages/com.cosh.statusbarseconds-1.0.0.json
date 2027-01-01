@@ -1,8 +1,0 @@
-{
-  "id": "com.cosh.statusbarseconds",
-  "name": "StatusBarSeconds",
-  "version": "1.0.0",
-  "author": "COSH",
-  "description": "Show seconds in the status bar clock",
-  "script": "const Aggregator = \"SBStatusBarStateAggregator\";\nlog(\"StatusBarSeconds loaded\");\n\nhook(Aggregator, \"_resetTimeItemFormatter\", (self, orig) => {\n  orig();\n  const df = self._timeItemDateFormatter();\n  if (!df) return;\n  const current = df.dateFormat();\n  if (!current || current.indexOf(\"ss\") !== -1) return;\n  df.setDateFormat(current + \":ss\");\n  log(\"StatusBarSeconds: patched\", df.dateFormat());\n});\n\nfunction tick() {\n  const agg = cls(Aggregator)._sharedInstance();\n  if (agg && agg.respondsToSelector(\"_updateTimeItems\")) {\n    agg._updateTimeItems();\n  }\n  after(1, tick);\n}\nafter(1, tick);\n"
-}
