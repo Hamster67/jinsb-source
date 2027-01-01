@@ -1,8 +1,0 @@
-{
-  "id": "com.cosh.statusbarseconds",
-  "name": "StatusBarSeconds",
-  "version": "1.0.0",
-  "author": "COSH",
-  "description": "Show seconds in status bar",
-  "script": "tweak.js"
-}

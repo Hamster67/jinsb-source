@@ -1,0 +1,9 @@
+{
+  "id": "com.cosh.statusbarseconds",
+  "name": "StatusBarSeconds",
+  "version": "1.0.0",
+  "author": "COSH",
+  "description": "Show seconds in the status bar clock",
+  "script": "tweak.js",
+  "sha256": "你的tweak.js的sha256"
+}
