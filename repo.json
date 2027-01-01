@@ -1,0 +1,16 @@
+{
+  "name": "COSH Source",
+  "identifier": "com.cosh.source",
+  "icon": "icon.png",
+  "packages": [
+    {
+      "id": "com.cosh.statusbarseconds",
+      "name": "StatusBarSeconds",
+      "version": "1.0.0",
+      "author": "COSH",
+      "description": "Show seconds in the status bar clock",
+      "script": "tweak.js",
+      "sha256": "8611A9F4371B8E754DE464FC1B4237F4A61963CD6F6C8F4CE7C653D1438CA4B1"
+    }
+  ]
+}

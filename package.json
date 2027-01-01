@@ -1,0 +1,8 @@
+{
+  "name": "StatusBarSeconds",
+  "identifier": "com.cosh.statusbarseconds",
+  "version": "1.0.0",
+  "description": "Show seconds in the status bar clock",
+  "author": "COSH",
+  "icon": "icon.png"
+}
